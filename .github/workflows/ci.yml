@@ -1,0 +1,31 @@
+name: CI
+on: [push]
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t devops-final:${{ github.sha }} .
+
+      - name: Run container
+        run: docker run -d --name app -p 5000:5000 devops-final:${{ github.sha }}
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 10); do curl -fs http://localhost:5000/health && break; sleep 1; done
+          curl -f http://localhost:5000/
+
+      - name: Show container logs (monitoring evidence)
+        if: always()
+        run: docker logs app
+
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: devops-final:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1
